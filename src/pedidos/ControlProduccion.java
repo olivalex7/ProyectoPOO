@@ -4,113 +4,202 @@
  */
 package pedidos;
 
+import catalogo.ItemVendible;
+import catalogo.PaquetePromocional;
+import inventario.ConsumoInsumo;
+import inventario.GestionTelas;
+import inventario.Tela;
+import personal.Empleado;
+import prendas.Prenda;
+
 /**
  *
  * @author olivera
  */
-
 public class ControlProduccion {
 
     private GestionPedidos gestionPedidos;
+    private GestionTelas gestionTelas;
 
-    public ControlProduccion(GestionPedidos gestionPedidos) {
+    public ControlProduccion(GestionPedidos gestionPedidos, GestionTelas gestionTelas) {
         this.gestionPedidos = gestionPedidos;
+        this.gestionTelas = gestionTelas;
     }
 
-    public String confirmar(int numero, double adelanto) {
-
-        Pedido pedido = gestionPedidos.buscar(numero);
-
+    // Busca el pedido y revisa lo común a todos los cambios; devuelve "OK" o el error
+    private String revisar(Pedido pedido, Empleado responsable) {
         if (pedido == null) {
-            return "Pedido no encontrado";
+            return "Pedido no encontrado.";
         }
-
-        if (pedido.getEstado().equals("Pendiente")) {
-            pedido.setAdelanto(adelanto);
-            pedido.setEstado("Confirmado");
-            return "Pedido confirmado correctamente";
+        if (responsable == null) {
+            return "Debe indicar el empleado responsable.";
         }
-
-        return "El pedido no puede confirmarse";
+        if (!pedido.esModificable()) {
+            return "El pedido está " + pedido.getEstado() + " y ya no puede modificarse.";
+        }
+        return "OK";
     }
 
-    public String iniciarCorte(int numero) {
-
+    // Registrado -> Confirmado (adelanto de al menos 50%)
+    public String confirmar(int numero, double adelanto, Empleado responsable) {
         Pedido pedido = gestionPedidos.buscar(numero);
-
-        if (pedido == null) {
-            return "Pedido no encontrado";
+        String mensaje = revisar(pedido, responsable);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
         }
-
-        if (pedido.getEstado().equals("Confirmado")) {
-            pedido.setEstado("En corte");
-            return "Se inició el corte";
+        if (!pedido.getEstado().equals("Registrado")) {
+            return "Solo se puede confirmar un pedido Registrado.";
         }
-
-        return "El pedido no puede iniciar el corte";
+        double total = pedido.calcularTotal();
+        double minimo = total * 0.5;
+        if (adelanto < minimo || adelanto > total) {
+            return "El adelanto debe ser al menos el 50% (S/. " + minimo
+                    + ") y no mayor al total (S/. " + total + ").";
+        }
+        pedido.setAdelanto(adelanto);
+        pedido.cambiarEstado("Confirmado", responsable);
+        return "OK";
     }
 
-    public String registrarAvance(int numero) {
-
+    // Confirmado -> En Corte (se descuenta tela e insumos)
+    public String iniciarCorte(int numero, Empleado responsable) {
         Pedido pedido = gestionPedidos.buscar(numero);
-
-        if (pedido == null) {
-            return "Pedido no encontrado";
+        String mensaje = revisar(pedido, responsable);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
         }
-
-        if (pedido.getEstado().equals("En corte")) {
-            pedido.setEstado("En producción");
-            return "Avance de producción registrado";
+        if (!pedido.getEstado().equals("Confirmado")) {
+            return "Solo se puede iniciar el corte de un pedido Confirmado.";
         }
-
-        return "No se puede registrar el avance";
+        // se vuelve a revisar el stock por si cambió desde el registro
+        mensaje = gestionPedidos.validarTelas(pedido);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
+        }
+        mensaje = gestionPedidos.validarInsumos(pedido);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
+        }
+        descontarInventario(pedido);
+        pedido.cambiarEstado("En Corte", responsable);
+        return "OK";
     }
 
-    public String registrarCalidad(int numero, int defectuosas) {
-
-        Pedido pedido = gestionPedidos.buscar(numero);
-
-        if (pedido == null) {
-            return "Pedido no encontrado";
+    private void descontarInventario(Pedido pedido) {
+        for (int i = 0; i < pedido.getCantidadDetalles(); i++) {
+            DetallePedido d = pedido.getDetalle(i);
+            ItemVendible item = d.getItem();
+            if (item instanceof Prenda) {
+                descontarPrenda((Prenda) item, d);
+            }
+            if (item instanceof PaquetePromocional) {
+                PaquetePromocional paquete = (PaquetePromocional) item;
+                for (int j = 0; j < paquete.getCantidadPrendas(); j++) {
+                    descontarPrenda(paquete.getPrenda(j), d);
+                }
+            }
         }
-
-        if (pedido.getEstado().equals("En producción")) {
-            pedido.setEstado("Control de calidad");
-            return "Control de calidad registrado";
-        }
-
-        return "El pedido no está listo para control de calidad";
     }
 
-    public String despachar(int numero) {
-
-        Pedido pedido = gestionPedidos.buscar(numero);
-
-        if (pedido == null) {
-            return "Pedido no encontrado";
+    private void descontarPrenda(Prenda prenda, DetallePedido d) {
+        Tela tela = gestionTelas.buscarPorTipoYColor(prenda.getTelaPrincipal().getTipo(), d.getColor());
+        double metros = prenda.getConsumoPorTalla(d.getTalla()) * d.getCantidad() * (1 + Pedido.MERMA);
+        tela.descontar(metros);
+        for (int k = 0; k < prenda.getCantidadInsumos(); k++) {
+            ConsumoInsumo ci = prenda.getInsumo(k);
+            ci.getInsumo().descontar(ci.calcularNecesario(d.getCantidad()));
         }
-
-        if (pedido.getEstado().equals("Control de calidad")) {
-            pedido.setEstado("Despachado");
-            return "Pedido despachado correctamente";
-        }
-
-        return "El pedido no puede despacharse";
     }
 
-    public String cancelar(int numero) {
-
+    // En Corte -> En Confección -> (En Acabado si lleva estampado/bordado) -> En Control de Calidad
+    public String registrarAvance(int numero, Empleado responsable) {
         Pedido pedido = gestionPedidos.buscar(numero);
-
-        if (pedido == null) {
-            return "Pedido no encontrado";
+        String mensaje = revisar(pedido, responsable);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
         }
-
-        if (!pedido.getEstado().equals("Despachado")) {
-            pedido.setEstado("Cancelado");
-            return "Pedido cancelado correctamente";
+        String estado = pedido.getEstado();
+        if (estado.equals("En Corte")) {
+            pedido.cambiarEstado("En Confección", responsable);
+            return "OK";
         }
+        if (estado.equals("En Confección")) {
+            if (pedido.incluyeLogo()) {
+                pedido.cambiarEstado("En Acabado", responsable);
+            } else {
+                pedido.cambiarEstado("En Control de Calidad", responsable);
+            }
+            return "OK";
+        }
+        if (estado.equals("En Acabado")) {
+            pedido.cambiarEstado("En Control de Calidad", responsable);
+            return "OK";
+        }
+        return "No se puede registrar avance de un pedido " + estado + ".";
+    }
 
-        return "No se puede cancelar un pedido despachado";
+    // En Control de Calidad: una cantidad de defectuosas por cada detalle (talla)
+    public String registrarCalidad(int numero, int[] defectuosas, Empleado responsable) {
+        Pedido pedido = gestionPedidos.buscar(numero);
+        String mensaje = revisar(pedido, responsable);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
+        }
+        if (!pedido.getEstado().equals("En Control de Calidad")) {
+            return "El pedido no está en Control de Calidad.";
+        }
+        if (defectuosas == null || defectuosas.length != pedido.getCantidadDetalles()) {
+            return "Debe indicar las defectuosas de cada detalle del pedido.";
+        }
+        for (int i = 0; i < defectuosas.length; i++) {
+            if (defectuosas[i] < 0 || defectuosas[i] > pedido.getDetalle(i).getCantidad()) {
+                return "Cantidad de defectuosas inválida en el detalle " + (i + 1) + ".";
+            }
+        }
+        int total = 0;
+        for (int i = 0; i < defectuosas.length; i++) {
+            DetallePedido d = pedido.getDetalle(i);
+            d.setDefectuosas(d.getDefectuosas() + defectuosas[i]);   // se acumulan para los reportes
+            total = total + defectuosas[i];
+        }
+        if (total > 0) {
+            pedido.cambiarEstado("En Confección", responsable);       // vuelven a confeccionarse
+            return total + " prendas defectuosas vuelven a confección.";
+        }
+        pedido.cambiarEstado("Listo para Despacho", responsable);
+        return "OK";
+    }
+
+    // Listo para Despacho -> Entregado
+    public String entregar(int numero, Empleado responsable) {
+        Pedido pedido = gestionPedidos.buscar(numero);
+        String mensaje = revisar(pedido, responsable);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
+        }
+        if (!pedido.getEstado().equals("Listo para Despacho")) {
+            return "Solo se puede entregar un pedido Listo para Despacho.";
+        }
+        pedido.cambiarEstado("Entregado", responsable);
+        return "OK";
+    }
+
+    // Antes del corte se devuelve el adelanto; después queda retenido
+    public String cancelar(int numero, Empleado responsable) {
+        Pedido pedido = gestionPedidos.buscar(numero);
+        String mensaje = revisar(pedido, responsable);
+        if (!mensaje.equals("OK")) {
+            return mensaje;
+        }
+        String estado = pedido.getEstado();
+        if (estado.equals("Registrado") || estado.equals("Confirmado")) {
+            double devuelto = pedido.getAdelanto();
+            pedido.setAdelanto(0);
+            pedido.cambiarEstado("Cancelado", responsable);
+            return "Pedido cancelado. Se devuelve el adelanto de S/. " + devuelto + ".";
+        }
+        pedido.cambiarEstado("Cancelado", responsable);
+        return "Pedido cancelado. El adelanto de S/. " + pedido.getAdelanto()
+                + " queda retenido porque el corte ya empezó.";
     }
 }

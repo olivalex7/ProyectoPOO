@@ -21,7 +21,7 @@ public class GestionClientes {
     }
 
     // Getters
-    public int getContador() {
+    public int getCantidad() {
         return contador;
     }
 
@@ -29,7 +29,6 @@ public class GestionClientes {
         if (posicion >= 0 && posicion < contador) {
             return clientes[posicion];
         }
-
         return null;
     }
 
@@ -42,40 +41,46 @@ public class GestionClientes {
         if (documento == null) {
             return false;
         }
-
         if (documento.length() != 8 && documento.length() != 11) {
             return false;
         }
-
         for (int i = 0; i < documento.length(); i++) {
-            if (documento.charAt(i) < '0'
-                    || documento.charAt(i) > '9') {
+            if (documento.charAt(i) < '0' || documento.charAt(i) > '9') {
                 return false;
             }
         }
-
         return true;
+    }
+
+    private boolean porcentajeValido(double porcentaje) {
+        return porcentaje >= 0 && porcentaje <= 1;
     }
 
     private String validarDatos(Cliente c) {
         if (c == null) {
-            return "Cliente invalido";
+            return "Cliente inválido.";
         }
-
-        String doc = c.getDocumento();
-
-        if (!documentoValido(doc)) {
-            return "El documento debe ser DNI de 8 digitos o RUC de 11 digitos";
+        if (!documentoValido(c.getDocumento())) {
+            return "El documento debe ser DNI de 8 dígitos o RUC de 11 dígitos.";
         }
-
         if (textoVacio(c.getNombre())
                 || textoVacio(c.getTelefono())
                 || textoVacio(c.getCorreo())
                 || textoVacio(c.getDireccion())) {
-
-            return "Todos los datos del cliente son obligatorios";
+            return "Todos los datos del cliente son obligatorios.";
         }
-
+        if (c instanceof ClienteMayorista) {
+            ClienteMayorista m = (ClienteMayorista) c;
+            if (!porcentajeValido(m.getPorcentaje())) {
+                return "El porcentaje de descuento debe estar entre 0 y 1 (ej. 0.10 = 10%).";
+            }
+        }
+        if (c instanceof ClienteInstitucional) {
+            ClienteInstitucional ins = (ClienteInstitucional) c;
+            if (!porcentajeValido(ins.getPorcentaje())) {
+                return "El porcentaje de descuento debe estar entre 0 y 1 (ej. 0.10 = 10%).";
+            }
+        }
         return "OK";
     }
 
@@ -83,91 +88,70 @@ public class GestionClientes {
         if (documento == null) {
             return null;
         }
-
         for (int i = 0; i < contador; i++) {
             if (clientes[i].getDocumento().equals(documento)) {
                 return clientes[i];
             }
         }
-
         return null;
     }
 
     public String agregar(Cliente c) {
         String mensaje = validarDatos(c);
-
         if (!mensaje.equals("OK")) {
             return mensaje;
         }
-
         if (contador >= clientes.length) {
-            return "No hay espacio para mas clientes";
+            return "No hay espacio para más clientes.";
         }
-
         if (buscar(c.getDocumento()) != null) {
-            return "El documento ya esta registrado";
+            return "Ya existe un cliente con el documento " + c.getDocumento() + ".";
         }
-
         clientes[contador] = c;
         contador++;
-
-        return "Cliente registrado correctamente";
+        return "OK";
     }
 
-    public String modificar(String documentoActual,
-            Cliente datosNuevos) {
-
+    public String modificar(String documentoActual, Cliente datosNuevos) {
         String mensaje = validarDatos(datosNuevos);
-
         if (!mensaje.equals("OK")) {
             return mensaje;
         }
-
         Cliente anterior = buscar(documentoActual);
-
         if (anterior == null) {
-            return "Cliente no encontrado";
+            return "No existe un cliente con el documento " + documentoActual + ".";
         }
-
         Cliente duplicado = buscar(datosNuevos.getDocumento());
-
         if (duplicado != null && duplicado != anterior) {
-            return "El documento ya esta registrado";
+            return "Ya existe un cliente con el documento " + datosNuevos.getDocumento() + ".";
         }
-
         for (int i = 0; i < contador; i++) {
             if (clientes[i] == anterior) {
                 clientes[i] = datosNuevos;
-                return "Cliente modificado correctamente";
+                return "OK";
             }
         }
-
-        return "Cliente no encontrado";
+        return "No existe un cliente con el documento " + documentoActual + ".";
     }
 
     public String eliminar(String documento) {
         for (int i = 0; i < contador; i++) {
             if (clientes[i].getDocumento().equals(documento)) {
-
                 for (int j = i; j < contador - 1; j++) {
                     clientes[j] = clientes[j + 1];
                 }
-
                 contador--;
                 clientes[contador] = null;
-
-                return "Cliente eliminado correctamente";
+                return "OK";
             }
         }
-
-        return "Cliente no encontrado";
+        return "No existe un cliente con el documento " + documento + ".";
     }
 
     public void listar() {
         if (contador == 0) {
             System.out.println("No hay clientes registrados");
         }
-
         for (int i = 0; i < contador; i++) {
             System.out.println(clientes[i].getInformacion());
         }

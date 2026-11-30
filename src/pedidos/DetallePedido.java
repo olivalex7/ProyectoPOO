@@ -12,7 +12,6 @@ import prendas.Prenda;
  *
  * @author olivera
  */
-
 public class DetallePedido {
 
     private ItemVendible item;
@@ -29,29 +28,41 @@ public class DetallePedido {
         this.defectuosas = 0;
     }
 
-    public double calcularSubtotal() {
-        return item.getPrecioUnitario() * cantidad;
-    }
-
-    public double calcularMetrosTela() {
-        double total = 0;
-
-        if (item instanceof Prenda) {
-            Prenda prenda = (Prenda) item;
-            total = prenda.getConsumoPorTalla(talla) * (cantidad + defectuosas);
+    // Revisa que el detalle tenga datos correctos; devuelve "OK" o el error
+    public String validar() {
+        if (item == null) {
+            return "Debe elegir una prenda, servicio o paquete.";
         }
-
-        if (item instanceof PaquetePromocional) {
-            PaquetePromocional paquete = (PaquetePromocional) item;
-
-            for (int i = 0; i < paquete.getCantidadPrendas(); i++) {
-                Prenda prenda = paquete.getPrenda(i);
-
-                total = total + prenda.getConsumoPorTalla(talla) * (cantidad + defectuosas);
+        if (cantidad <= 0) {
+            return "La cantidad debe ser mayor a 0.";
+        }
+        if (item instanceof Prenda || item instanceof PaquetePromocional) {
+            if (!esTallaValida()) {
+                return "La talla debe ser S, M, L o XL.";
+            }
+            if (color == null || color.trim().isEmpty()) {
+                return "El color es obligatorio.";
             }
         }
+        if (item instanceof Prenda) {
+            Prenda prenda = (Prenda) item;
+            if (!prenda.isActiva()) {
+                return "El modelo " + prenda.getCodigo() + " está descontinuado.";
+            }
+        }
+        return "OK";
+    }
 
-        return total;
+    private boolean esTallaValida() {
+        if (talla == null) {
+            return false;
+        }
+        String t = talla.toUpperCase();
+        return t.equals("S") || t.equals("M") || t.equals("L") || t.equals("XL");
+    }
+
+    public double calcularSubtotal() {
+        return item.getPrecioUnitario() * cantidad;
     }
 
     public ItemVendible getItem() {
@@ -72,22 +83,6 @@ public class DetallePedido {
 
     public int getDefectuosas() {
         return defectuosas;
-    }
-
-    public void setItem(ItemVendible item) {
-        this.item = item;
-    }
-
-    public void setColor(String color) {
-        this.color = color;
-    }
-
-    public void setTalla(String talla) {
-        this.talla = talla;
-    }
-
-    public void setCantidad(int cantidad) {
-        this.cantidad = cantidad;
     }
 
     public void setDefectuosas(int defectuosas) {

@@ -29,11 +29,11 @@ public class PruebaVerde {
 
         imprimir("========== INVENTARIO: TELAS ==========");
         GestionTelas gt = new GestionTelas();
-        imprimir("Agregar T01: " + gt.agregar(new Tela("T01", "Jersey Algodon Pima", "negro", 500, 12.00)));   // OK
-        imprimir("Agregar T02: " + gt.agregar(new Tela("T02", "Denim", "azul", 300, 18.50)));                  // OK
-        imprimir("Agregar T03: " + gt.agregar(new Tela("T03", "Drill", "gris", 200, 15.00)));                  // OK
-        imprimir("Codigo repetido: " + gt.agregar(new Tela("T01", "Otra", "rojo", 10, 5)));                    // Ya existe...
-        imprimir("Costo en 0: " + gt.agregar(new Tela("T04", "Lino", "blanco", 10, 0)));                       // debe ser mayor a 0
+        imprimir("Agregar T01: " + gt.agregar(new Tela("T01", "Jersey Algodon Pima", "negro", 500, 12.00, 100)));   // OK
+        imprimir("Agregar T02: " + gt.agregar(new Tela("T02", "Denim", "azul", 300, 18.50, 80)));                  // OK
+        imprimir("Agregar T03: " + gt.agregar(new Tela("T03", "Drill", "gris", 200, 15.00, 250)));                  // OK
+        imprimir("Codigo repetido: " + gt.agregar(new Tela("T01", "Otra", "rojo", 10, 5, 1)));                    // Ya existe...
+        imprimir("Costo en 0: " + gt.agregar(new Tela("T04", "Lino", "blanco", 10, 0, 1)));                       // debe ser mayor a 0
         for (int i = 0; i < gt.getCantidad(); i++) {
             imprimir("  " + gt.getTela(i).getInformacion());
         }
@@ -42,6 +42,11 @@ public class PruebaVerde {
         imprimir("Descontar 50 m de T02: " + gt.buscar("T02").descontar(50) + " -> quedan "
                  + gt.buscar("T02").getMetrosStock());                                                     // true -> 250.0
         imprimir("Descontar 999 m de T02: " + gt.buscar("T02").descontar(999));                           // false
+        imprimir("Minimo negativo: " + gt.agregar(new Tela("T05", "Lino", "blanco", 10, 9, -1)));         // no pueden ser negativos
+        imprimir("Modificar T01: " + gt.modificar("T01", "Jersey Algodon Pima", "negro", 500, 12.00, 120));  // OK
+        imprimir("Modificar sin color: " + gt.modificar("T01", "Jersey Algodon Pima", " ", 500, 12.50, 120)); // obligatorios
+        imprimir("Telas bajo el minimo: " + gt.contarBajoMinimo());                                        // 1 (T03: 200 < 250)
+        imprimir("T03 bajo minimo? " + gt.buscar("T03").estaBajoMinimo());                                 // true
 
         imprimir("\n========== INVENTARIO: INSUMOS ==========");
         GestionInsumos gi = new GestionInsumos();
