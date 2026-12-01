@@ -83,7 +83,7 @@ public class Tela {
         if (metros > metrosStock) {
             return false;
         }
-        metrosStock = metrosStock - metros;
+        metrosStock = Math.round((metrosStock - metros) * 100) / 100.0;   // 2 decimales
         return true;
     }
 
