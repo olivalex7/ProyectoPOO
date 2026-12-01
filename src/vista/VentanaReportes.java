@@ -32,9 +32,6 @@ public class VentanaReportes extends javax.swing.JFrame {
         txtDesde.setText(LocalDate.now().minusDays(30).toString());   // formato AAAA-MM-DD
         txtHasta.setText(LocalDate.now().toString());
 
-        // Botones de los reportes del azul y del naranja: los activan ellos
-        btnProduccion.setEnabled(false);
-        btnProductividad.setEnabled(false);
     }
 
     // Pone en la tabla las columnas y filas de un reporte
@@ -85,6 +82,27 @@ public class VentanaReportes extends javax.swing.JFrame {
         String[] columnas = {"Concepto", "Ingreso (S/.)", "Costo de producción (S/.)", "Margen (S/.)", "Margen %"};
         mostrar("Ingresos y margen del " + desde + " al " + hasta, columnas,
                 reportes.ingresosYMargen(desde, hasta));
+    }
+
+    private void reporteProduccion() {
+        LocalDate desde = leerFecha(txtDesde.getText());
+        LocalDate hasta = leerFecha(txtHasta.getText());
+        if (desde == null || hasta == null) {
+            JOptionPane.showMessageDialog(this, "Escriba las fechas con el formato AAAA-MM-DD (ejemplo: 2026-12-01).");
+            return;
+        }
+        if (hasta.isBefore(desde)) {
+            JOptionPane.showMessageDialog(this, "La fecha 'hasta' no puede ser anterior a 'desde'.");
+            return;
+        }
+        String[] columnas = {"Modelo", "Talla", "Color", "Prendas producidas"};
+        mostrar("Producción por modelo, talla y color del " + desde + " al " + hasta, columnas,
+                reportes.produccionPorModelo(desde, hasta));
+    }
+
+    private void reporteProductividad() {
+        String[] columnas = {"Empleado", "Rol", "Pedidos vendidos", "Pedidos entregados a tiempo"};
+        mostrar("Productividad del personal", columnas, reportes.productividadPersonal());
     }
 
     /**
@@ -138,8 +156,18 @@ public class VentanaReportes extends javax.swing.JFrame {
         });
 
         btnProduccion.setText("Producción (naranja)");
+        btnProduccion.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnProduccionActionPerformed(evt);
+            }
+        });
 
         btnProductividad.setText("Productividad (azul)");
+        btnProductividad.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnProductividadActionPerformed(evt);
+            }
+        });
 
         lblTitulo.setText("Elija un reporte.");
 
@@ -231,6 +259,14 @@ public class VentanaReportes extends javax.swing.JFrame {
     private void btnIngresosActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnIngresosActionPerformed
         reporteIngresos();
     }//GEN-LAST:event_btnIngresosActionPerformed
+
+    private void btnProduccionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnProduccionActionPerformed
+        reporteProduccion();
+    }//GEN-LAST:event_btnProduccionActionPerformed
+
+    private void btnProductividadActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnProductividadActionPerformed
+        reporteProductividad();
+    }//GEN-LAST:event_btnProductividadActionPerformed
 
     /**
      * @param args the command line arguments

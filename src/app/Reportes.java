@@ -7,8 +7,12 @@ import facturacion.Comprobante;
 import inventario.Insumo;
 import inventario.Tela;
 import java.time.LocalDate;
+import pedidos.CambioEstado;
 import pedidos.DetallePedido;
 import pedidos.Pedido;
+import personal.EjecutivoVentas;
+import personal.Empleado;
+import personal.JefeProduccion;
 import prendas.Prenda;
 
 /**
@@ -196,8 +200,151 @@ public class Reportes {
     }
 
     // ===================== NARANJA =====================
-    // public Object[][] produccionPorModelo(LocalDate desde, LocalDate hasta) { ... }
+
+    // Producción por modelo, talla y color de los pedidos registrados entre dos fechas
+    public Object[][] produccionPorModelo(LocalDate desde, LocalDate hasta) {
+        String[] modelos = new String[200];          // cada combinación modelo + talla + color
+        String[] tallas = new String[200];
+        String[] colores = new String[200];
+        int[] cantidades = new int[200];
+        int contador = 0;
+
+        for (int i = 0; i < empresa.getPedidos().getCantidad(); i++) {
+            Pedido p = empresa.getPedidos().getPedido(i);
+            boolean enRango = !p.getFechaRegistro().isBefore(desde) && !p.getFechaRegistro().isAfter(hasta);
+            if (!enRango || !pasoPorCorte(p) || p.getEstado().equals("Cancelado")) {
+                continue;
+            }
+            for (int j = 0; j < p.getCantidadDetalles(); j++) {
+                DetallePedido d = p.getDetalle(j);
+                ItemVendible item = d.getItem();
+                if (item instanceof Prenda) {
+                    contador = sumarProduccion(modelos, tallas, colores, cantidades, contador,
+                            item.getNombre(), d.getTalla(), d.getColor(), d.getCantidad());
+                }
+                if (item instanceof PaquetePromocional) {
+                    PaquetePromocional paquete = (PaquetePromocional) item;
+                    for (int k = 0; k < paquete.getCantidadPrendas(); k++) {
+                        contador = sumarProduccion(modelos, tallas, colores, cantidades, contador,
+                                paquete.getPrenda(k).getNombre(), d.getTalla(), d.getColor(), d.getCantidad());
+                    }
+                }
+            }
+        }
+
+        Object[][] filas = new Object[contador + 1][4];
+        int total = 0;
+        for (int i = 0; i < contador; i++) {
+            filas[i][0] = modelos[i];
+            filas[i][1] = tallas[i];
+            filas[i][2] = colores[i];
+            filas[i][3] = cantidades[i];
+            total = total + cantidades[i];
+        }
+        filas[contador][0] = "TOTAL";
+        filas[contador][1] = "";
+        filas[contador][2] = "";
+        filas[contador][3] = total;
+        return filas;
+    }
+
+    // Si la combinación ya existe le suma la cantidad; si no, la agrega al final. Devuelve el nuevo contador.
+    private int sumarProduccion(String[] modelos, String[] tallas, String[] colores, int[] cantidades,
+            int contador, String modelo, String talla, String color, int cantidad) {
+        for (int i = 0; i < contador; i++) {
+            if (modelos[i].equals(modelo) && tallas[i].equals(talla) && colores[i].equalsIgnoreCase(color)) {
+                cantidades[i] = cantidades[i] + cantidad;
+                return contador;
+            }
+        }
+        if (contador < modelos.length) {
+            modelos[contador] = modelo;
+            tallas[contador] = talla;
+            colores[contador] = color;
+            cantidades[contador] = cantidad;
+            contador++;
+        }
+        return contador;
+    }
 
     // ===================== AZUL =====================
-    // public Object[][] productividadPersonal() { ... }
+
+    // Pedidos vendidos por cada ejecutivo y pedidos entregados a tiempo por cada jefe de producción
+    public Object[][] productividadPersonal() {
+        int cantidad = 0;
+        for (int i = 0; i < empresa.getEmpleados().getCantidad(); i++) {
+            Empleado e = empresa.getEmpleados().getEmpleado(i);
+            if (e instanceof EjecutivoVentas || e instanceof JefeProduccion) {
+                cantidad++;
+            }
+        }
+        Object[][] filas = new Object[cantidad + 1][4];
+        int totalVendidos = 0;
+        int totalATiempo = 0;
+        int f = 0;
+        for (int i = 0; i < empresa.getEmpleados().getCantidad(); i++) {
+            Empleado e = empresa.getEmpleados().getEmpleado(i);
+            if (!(e instanceof EjecutivoVentas) && !(e instanceof JefeProduccion)) {
+                continue;
+            }
+            filas[f][0] = e.getNombres() + " " + e.getApellidos();
+            filas[f][1] = e.getRol();
+            if (e instanceof EjecutivoVentas) {
+                int vendidos = contarVendidos(e);
+                filas[f][2] = vendidos;
+                filas[f][3] = "-";
+                totalVendidos = totalVendidos + vendidos;
+            } else {
+                int aTiempo = contarEntregadosATiempo(e);
+                filas[f][2] = "-";
+                filas[f][3] = aTiempo;
+                totalATiempo = totalATiempo + aTiempo;
+            }
+            f++;
+        }
+        filas[f][0] = "TOTAL";
+        filas[f][1] = "";
+        filas[f][2] = totalVendidos;
+        filas[f][3] = totalATiempo;
+        return filas;
+    }
+
+    // Pedidos registrados por el ejecutivo que no fueron cancelados
+    private int contarVendidos(Empleado ejecutivo) {
+        int c = 0;
+        for (int i = 0; i < empresa.getPedidos().getCantidad(); i++) {
+            Pedido p = empresa.getPedidos().getPedido(i);
+            if (p.getEjecutivo() == ejecutivo && !p.getEstado().equals("Cancelado")) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    // Pedidos entregados hasta su fecha de entrega, cuyo corte registró este jefe
+    private int contarEntregadosATiempo(Empleado jefe) {
+        int c = 0;
+        for (int i = 0; i < empresa.getPedidos().getCantidad(); i++) {
+            Pedido p = empresa.getPedidos().getPedido(i);
+            if (!p.getEstado().equals("Entregado")) {
+                continue;
+            }
+            Empleado responsableCorte = null;
+            LocalDate fechaEntregado = null;
+            for (int j = 0; j < p.getCantidadCambios(); j++) {
+                CambioEstado cambio = p.getCambio(j);
+                if (cambio.getEstadoNuevo().equals("En Corte")) {
+                    responsableCorte = cambio.getResponsable();
+                }
+                if (cambio.getEstadoNuevo().equals("Entregado")) {
+                    fechaEntregado = cambio.getFecha();
+                }
+            }
+            if (responsableCorte == jefe && fechaEntregado != null
+                    && !fechaEntregado.isAfter(p.getFechaEntrega())) {
+                c++;
+            }
+        }
+        return c;
+    }
 }
